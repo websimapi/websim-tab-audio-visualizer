@@ -3,7 +3,7 @@ import * as THREE from 'three';
 class AudioVisualizer {
   constructor() {
     this.canvas = document.getElementById('visualizer');
-    this.ctx = this.canvas.getContext('2d');
+    this.ctx = null;
     this.audioContext = null;
     this.analyser = null;
     this.dataArray = null;
@@ -15,26 +15,55 @@ class AudioVisualizer {
     this.particles = [];
     this.has3DSupport = false;
 
-    // Try to initialize Three.js
-    try {
-      this.scene = new THREE.Scene();
-      this.camera = new THREE.PerspectiveCamera(75, window.innerWidth / (window.innerHeight - 100), 0.1, 1000);
-      this.renderer = new THREE.WebGLRenderer({ 
-        canvas: document.createElement('canvas'),
-        alpha: true
-      });
-      this.camera.position.z = 5;
-      this.has3DSupport = true;
-      
-      // Only setup 3D objects if WebGL is supported
+    // Improved Three.js initialization
+    if (this.initThreeJS()) {
       this.setup3DObjects();
-    } catch (err) {
-      console.warn('WebGL not supported, falling back to 2D visualizers:', err);
+    } else {
       this.disable3DOptions();
     }
 
     this.setupEventListeners();
     this.resize();
+  }
+
+  initThreeJS() {
+    try {
+      // Test WebGL support first
+      const canvas = document.createElement('canvas');
+      const gl = canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
+      if (!gl) {
+        throw new Error('WebGL not supported');
+      }
+
+      // Initialize Three.js components
+      this.scene = new THREE.Scene();
+      this.camera = new THREE.PerspectiveCamera(75, window.innerWidth / (window.innerHeight - 100), 0.1, 1000);
+      this.renderer = new THREE.WebGLRenderer({ 
+        antialias: true,
+        alpha: true,
+        powerPreference: "high-performance"
+      });
+      
+      // Configure renderer
+      this.renderer.setPixelRatio(window.devicePixelRatio);
+      this.renderer.setSize(window.innerWidth, window.innerHeight - 100);
+      this.renderer.setClearColor(0x000000, 0);
+      
+      // Position camera
+      this.camera.position.z = 5;
+      
+      // Add renderer to DOM
+      const container = document.getElementById('visualizer');
+      container.innerHTML = ''; // Clear existing canvas
+      container.appendChild(this.renderer.domElement);
+      
+      this.has3DSupport = true;
+      return true;
+    } catch (err) {
+      console.warn('WebGL initialization failed:', err);
+      this.has3DSupport = false;
+      return false;
+    }
   }
 
   disable3DOptions() {
@@ -47,63 +76,67 @@ class AudioVisualizer {
     }
   }
 
-  setupEventListeners() {
-    window.addEventListener('resize', () => this.resize());
-    this.startBtn.addEventListener('click', () => this.startCapture());
-    this.visualizerSelect.addEventListener('change', () => {
-      this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-      if (this.visualizerSelect.value === 'particles') {
-        this.initializeParticles();
-      }
-    });
-  }
-
   setup3DObjects() {
-    // Setup cubes
+    // Create cube array
+    this.cubes = [];
     const geometry = new THREE.BoxGeometry(0.3, 0.3, 0.3);
-    const material = new THREE.MeshPhongMaterial({ color: 0x00ff00 });
+    const material = new THREE.MeshPhongMaterial({ 
+      color: 0x00ff00,
+      specular: 0x050505,
+      shininess: 100
+    });
+
     for (let i = 0; i < 64; i++) {
       const cube = new THREE.Mesh(geometry, material);
       cube.position.x = (i - 32) * 0.4;
-      this.cubes = this.cubes || [];
+      cube.position.y = 0;
       this.cubes.push(cube);
     }
 
     // Setup lighting
-    const light = new THREE.DirectionalLight(0xffffff, 1);
-    light.position.set(1, 1, 1);
-    this.scene.add(light);
-    this.scene.add(new THREE.AmbientLight(0x404040));
+    const directionalLight = new THREE.DirectionalLight(0xffffff, 1);
+    directionalLight.position.set(1, 1, 1);
+    this.scene.add(directionalLight);
+
+    const ambientLight = new THREE.AmbientLight(0x404040);
+    this.scene.add(ambientLight);
 
     // Setup sphere
-    const sphereGeometry = new THREE.SphereGeometry(2, 32, 32);
+    const sphereGeometry = new THREE.SphereGeometry(2, 64, 64);
     const sphereMaterial = new THREE.MeshPhongMaterial({
-      color: 0x0000ff,
-      wireframe: true
+      color: 0x0088ff,
+      wireframe: true,
+      emissive: 0x001133
     });
     this.sphere = new THREE.Mesh(sphereGeometry, sphereMaterial);
 
     // Setup terrain
-    const terrainGeometry = new THREE.PlaneGeometry(10, 10, 128, 128);
+    const terrainGeometry = new THREE.PlaneGeometry(20, 20, 128, 128);
     const terrainMaterial = new THREE.MeshPhongMaterial({
-      color: 0x00ff00,
-      wireframe: true
+      color: 0x00ff88,
+      wireframe: true,
+      specular: 0x009900,
+      shininess: 30
     });
     this.terrain = new THREE.Mesh(terrainGeometry, terrainMaterial);
     this.terrain.rotation.x = -Math.PI / 2;
+    this.terrain.position.y = -2;
 
     // Setup stars
     const starGeometry = new THREE.BufferGeometry();
     const starMaterial = new THREE.PointsMaterial({
       color: 0xffffff,
-      size: 0.05
+      size: 0.05,
+      transparent: true,
+      opacity: 0.8,
+      sizeAttenuation: true
     });
 
     const starVertices = [];
-    for (let i = 0; i < 1000; i++) {
-      const x = (Math.random() - 0.5) * 20;
-      const y = (Math.random() - 0.5) * 20;
-      const z = (Math.random() - 0.5) * 20;
+    for (let i = 0; i < 2000; i++) {
+      const x = (Math.random() - 0.5) * 40;
+      const y = (Math.random() - 0.5) * 40;
+      const z = (Math.random() - 0.5) * 40;
       starVertices.push(x, y, z);
     }
 
@@ -111,18 +144,21 @@ class AudioVisualizer {
     this.stars = new THREE.Points(starGeometry, starMaterial);
   }
 
+  setupEventListeners() {
+    window.addEventListener('resize', () => this.resize());
+    this.startBtn.addEventListener('click', () => this.startCapture());
+    this.visualizerSelect.addEventListener('change', () => {
+      if (this.visualizerSelect.value === 'particles') {
+        this.initializeParticles();
+      }
+    });
+  }
+
   resize() {
-    this.canvas.width = window.innerWidth;
-    this.canvas.height = window.innerHeight - 100;
-    
     if (this.has3DSupport) {
-      this.renderer.setSize(this.canvas.width, this.canvas.height);
-      this.camera.aspect = this.canvas.width / this.canvas.height;
+      this.renderer.setSize(window.innerWidth, window.innerHeight - 100);
+      this.camera.aspect = window.innerWidth / (window.innerHeight - 100);
       this.camera.updateProjectionMatrix();
-    }
-    
-    if (this.visualizerSelect.value === 'particles') {
-      this.initializeParticles();
     }
   }
 
@@ -131,8 +167,8 @@ class AudioVisualizer {
     const particleCount = 100;
     for (let i = 0; i < particleCount; i++) {
       this.particles.push({
-        x: Math.random() * this.canvas.width,
-        y: Math.random() * this.canvas.height,
+        x: Math.random() * window.innerWidth,
+        y: Math.random() * (window.innerHeight - 100),
         size: Math.random() * 5 + 2,
         speedX: Math.random() * 2 - 1,
         speedY: Math.random() * 2 - 1
@@ -192,10 +228,10 @@ class AudioVisualizer {
   }
 
   renderCircular() {
-    const centerX = this.canvas.width / 2;
-    const centerY = this.canvas.height / 2;
+    const centerX = window.innerWidth / 2;
+    const centerY = (window.innerHeight - 100) / 2;
     const barCount = this.analyser.frequencyBinCount / 2;
-    const barWidth = (this.canvas.width / barCount) * 2.5;
+    const barWidth = (window.innerWidth / barCount) * 2.5;
     
     for (let i = 0; i < barCount; i++) {
       const amplitude = this.dataArray[i];
@@ -221,15 +257,15 @@ class AudioVisualizer {
   }
 
   renderBars() {
-    const barWidth = this.canvas.width / this.analyser.frequencyBinCount * 2.5;
+    const barWidth = window.innerWidth / this.analyser.frequencyBinCount * 2.5;
     const barSpacing = 1;
     
     for (let i = 0; i < this.analyser.frequencyBinCount; i++) {
       const barHeight = this.dataArray[i] * 2;
       const x = i * (barWidth + barSpacing);
-      const y = this.canvas.height - barHeight;
+      const y = (window.innerHeight - 100) - barHeight;
       
-      const gradient = this.ctx.createLinearGradient(x, y, x, this.canvas.height);
+      const gradient = this.ctx.createLinearGradient(x, y, x, window.innerHeight - 100);
       gradient.addColorStop(0, `hsl(${i / this.analyser.frequencyBinCount * 360}, 100%, 50%)`);
       gradient.addColorStop(1, `hsl(${i / this.analyser.frequencyBinCount * 360}, 100%, 20%)`);
       
@@ -240,11 +276,11 @@ class AudioVisualizer {
 
   renderWave() {
     this.ctx.beginPath();
-    this.ctx.moveTo(0, this.canvas.height / 2);
+    this.ctx.moveTo(0, (window.innerHeight - 100) / 2);
     
     for (let i = 0; i < this.analyser.frequencyBinCount; i++) {
-      const x = (i / this.analyser.frequencyBinCount) * this.canvas.width;
-      const y = (this.canvas.height / 2) + (this.dataArray[i] - 128) * 1.5;
+      const x = (i / this.analyser.frequencyBinCount) * window.innerWidth;
+      const y = ((window.innerHeight - 100) / 2) + (this.dataArray[i] - 128) * 1.5;
       
       if (i === 0) {
         this.ctx.moveTo(x, y);
@@ -265,8 +301,8 @@ class AudioVisualizer {
       particle.x += particle.speedX * (avgFrequency / 50);
       particle.y += particle.speedY * (avgFrequency / 50);
       
-      if (particle.x < 0 || particle.x > this.canvas.width) particle.speedX *= -1;
-      if (particle.y < 0 || particle.y > this.canvas.height) particle.speedY *= -1;
+      if (particle.x < 0 || particle.x > window.innerWidth) particle.speedX *= -1;
+      if (particle.y < 0 || particle.y > window.innerHeight - 100) particle.speedY *= -1;
       
       const hue = (avgFrequency + Date.now() / 50) % 360;
       this.ctx.fillStyle = `hsla(${hue}, 100%, 50%, 0.8)`;
@@ -277,9 +313,9 @@ class AudioVisualizer {
   }
 
   renderSpiral() {
-    const centerX = this.canvas.width / 2;
-    const centerY = this.canvas.height / 2;
-    const maxRadius = Math.min(this.canvas.width, this.canvas.height) / 2;
+    const centerX = window.innerWidth / 2;
+    const centerY = (window.innerHeight - 100) / 2;
+    const maxRadius = Math.min(window.innerWidth, window.innerHeight - 100) / 2;
     
     this.ctx.beginPath();
     for (let i = 0; i < this.analyser.frequencyBinCount; i++) {
@@ -302,59 +338,9 @@ class AudioVisualizer {
     this.ctx.stroke();
   }
 
-  render3DCubes() {
-    this.scene.clear();
-    this.cubes.forEach((cube, i) => {
-      const value = this.dataArray[i] / 255;
-      cube.scale.y = value * 3 + 0.1;
-      this.scene.add(cube);
-    });
-    
-    this.camera.rotation.y = Date.now() * 0.001;
-    this.renderer.render(this.scene, this.camera);
-  }
-
-  render3DSphere() {
-    this.scene.clear();
-    this.scene.add(this.sphere);
-    
-    const vertices = this.sphere.geometry.attributes.position;
-    for (let i = 0; i < vertices.count; i++) {
-      const amp = this.dataArray[i % this.dataArray.length] / 255;
-      const offset = 0.3 * amp;
-      vertices.setXYZ(
-        i,
-        vertices.getX(i) * (1 + offset),
-        vertices.getY(i) * (1 + offset),
-        vertices.getZ(i) * (1 + offset)
-      );
-    }
-    vertices.needsUpdate = true;
-    
-    this.sphere.rotation.x += 0.01;
-    this.sphere.rotation.y += 0.01;
-    
-    this.renderer.render(this.scene, this.camera);
-  }
-
-  render3DTerrain() {
-    this.scene.clear();
-    this.scene.add(this.terrain);
-    
-    const vertices = this.terrain.geometry.attributes.position;
-    for (let i = 0; i < vertices.count; i++) {
-      const amp = this.dataArray[i % this.dataArray.length] / 255;
-      vertices.setZ(i, amp * 2);
-    }
-    vertices.needsUpdate = true;
-    
-    this.terrain.rotation.z += 0.005;
-    this.renderer.render(this.scene, this.camera);
-  }
-
   renderDNA() {
-    const centerX = this.canvas.width / 2;
-    const centerY = this.canvas.height / 2;
+    const centerX = window.innerWidth / 2;
+    const centerY = (window.innerHeight - 100) / 2;
     const radius = 100;
     const strands = 2;
     
@@ -365,7 +351,7 @@ class AudioVisualizer {
       for (let i = 0; i < this.analyser.frequencyBinCount; i++) {
         const angle = (i * 0.05) + (strand * Math.PI);
         const x = centerX + Math.cos(angle) * radius * (1 + this.dataArray[i] / 512);
-        const y = centerY + (i * 2) % this.canvas.height;
+        const y = centerY + (i * 2) % (window.innerHeight - 100);
         
         if (i === 0) {
           this.ctx.moveTo(x, y);
@@ -378,30 +364,98 @@ class AudioVisualizer {
     }
   }
 
+  render3DCubes() {
+    this.scene.clear();
+    
+    // Update and add cubes
+    this.cubes.forEach((cube, i) => {
+      const value = this.dataArray[i] / 128.0;
+      cube.scale.y = value * 3 + 0.1;
+      cube.material.color.setHSL(i / this.cubes.length, 1, 0.5);
+      cube.material.emissive.setHSL(i / this.cubes.length, 1, 0.2);
+      this.scene.add(cube);
+    });
+
+    this.camera.position.x = Math.sin(Date.now() * 0.001) * 3;
+    this.camera.position.z = Math.cos(Date.now() * 0.001) * 3 + 5;
+    this.camera.lookAt(0, 0, 0);
+    
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  render3DSphere() {
+    this.scene.clear();
+    this.scene.add(this.sphere);
+    
+    const vertices = this.sphere.geometry.attributes.position;
+    const originalPositions = this.sphere.geometry.attributes.position.array.slice();
+    
+    for (let i = 0; i < vertices.count; i++) {
+      const amp = this.dataArray[i % this.dataArray.length] / 255.0;
+      const idx = i * 3;
+      const offset = 0.5 * amp;
+      
+      vertices.array[idx] = originalPositions[idx] * (1 + offset);
+      vertices.array[idx + 1] = originalPositions[idx + 1] * (1 + offset);
+      vertices.array[idx + 2] = originalPositions[idx + 2] * (1 + offset);
+    }
+    
+    vertices.needsUpdate = true;
+    this.sphere.rotation.x += 0.01;
+    this.sphere.rotation.y += 0.01;
+    
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  render3DTerrain() {
+    this.scene.clear();
+    this.scene.add(this.terrain);
+    
+    const vertices = this.terrain.geometry.attributes.position;
+    const originalPositions = this.terrain.geometry.attributes.position.array.slice();
+    
+    for (let i = 0; i < vertices.count; i++) {
+      const idx = i * 3;
+      const amp = this.dataArray[i % this.dataArray.length] / 255.0;
+      vertices.array[idx + 2] = originalPositions[idx + 2] + amp * 3;
+    }
+    
+    vertices.needsUpdate = true;
+    this.terrain.rotation.z += 0.002;
+    
+    this.renderer.render(this.scene, this.camera);
+  }
+
   renderStarfield() {
     this.scene.clear();
     this.scene.add(this.stars);
     
-    const positions = this.stars.geometry.attributes.position.array;
-    for (let i = 0; i < positions.length; i += 3) {
-      const amp = this.dataArray[i % this.dataArray.length] / 255;
-      positions[i + 2] += 0.1 * amp;
-      if (positions[i + 2] > 10) positions[i + 2] = -10;
-    }
-    this.stars.geometry.attributes.position.needsUpdate = true;
+    const positions = this.stars.geometry.attributes.position;
+    const originalPositions = positions.array.slice();
     
+    for (let i = 0; i < positions.count; i++) {
+      const idx = i * 3;
+      const amp = this.dataArray[i % this.dataArray.length] / 255.0;
+      
+      positions.array[idx + 2] += 0.1 + amp * 0.2;
+      if (positions.array[idx + 2] > 20) {
+        positions.array[idx + 2] = -20;
+      }
+    }
+    
+    positions.needsUpdate = true;
     this.stars.rotation.y += 0.002;
+    this.stars.rotation.x += 0.001;
+    
     this.renderer.render(this.scene, this.camera);
   }
 
   render = () => {
     if (!this.analyser) return;
 
-    this.ctx.fillStyle = 'rgba(0, 0, 0, 0.1)';
-    this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
-
-    this.analyser.getByteFrequencyData(this.dataArray);
-
+    const ctx = document.createElement('canvas').getContext('2d');
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.1)';
+    ctx.fillRect(0, 0, window.innerWidth, window.innerHeight - 100);
     const visualizerType = this.visualizerSelect.value;
     
     // Only attempt 3D rendering if supported
@@ -422,10 +476,11 @@ class AudioVisualizer {
             break;
         }
         // Copy the WebGL canvas to the main canvas
-        this.ctx.drawImage(this.renderer.domElement, 0, 0);
+        ctx.drawImage(this.renderer.domElement, 0, 0);
       }
     } else {
       // 2D visualizers
+      this.ctx = ctx;
       switch (visualizerType) {
         case 'circular':
           this.renderCircular();
@@ -448,7 +503,7 @@ class AudioVisualizer {
       }
     }
 
-    this.ctx.shadowBlur = 0;
+    ctx.shadowBlur = 0;
     requestAnimationFrame(this.render);
   }
 }
