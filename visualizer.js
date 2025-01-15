@@ -13,29 +13,44 @@ class AudioVisualizer {
     this.visualizerSelect = document.getElementById('visualizerSelect');
     this.currentStream = null;
     this.particles = [];
+    this.has3DSupport = false;
 
-    // Three.js setup
-    this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(75, window.innerWidth / (window.innerHeight - 100), 0.1, 1000);
-    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas });
-    this.camera.position.z = 5;
-
-    // 3D visualizer objects
-    this.cubes = [];
-    this.spherePoints = [];
-    this.terrain = null;
-    this.stars = [];
+    // Try to initialize Three.js
+    try {
+      this.scene = new THREE.Scene();
+      this.camera = new THREE.PerspectiveCamera(75, window.innerWidth / (window.innerHeight - 100), 0.1, 1000);
+      this.renderer = new THREE.WebGLRenderer({ 
+        canvas: document.createElement('canvas'),
+        alpha: true
+      });
+      this.camera.position.z = 5;
+      this.has3DSupport = true;
+      
+      // Only setup 3D objects if WebGL is supported
+      this.setup3DObjects();
+    } catch (err) {
+      console.warn('WebGL not supported, falling back to 2D visualizers:', err);
+      this.disable3DOptions();
+    }
 
     this.setupEventListeners();
     this.resize();
-    this.setup3DObjects();
+  }
+
+  disable3DOptions() {
+    // Remove 3D options from select dropdown
+    const options = this.visualizerSelect.options;
+    for (let i = options.length - 1; i >= 0; i--) {
+      if (options[i].value.startsWith('3d') || options[i].value === 'starfield') {
+        options[i].remove();
+      }
+    }
   }
 
   setupEventListeners() {
     window.addEventListener('resize', () => this.resize());
     this.startBtn.addEventListener('click', () => this.startCapture());
     this.visualizerSelect.addEventListener('change', () => {
-      // Reset canvas when changing visualizers
       this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
       if (this.visualizerSelect.value === 'particles') {
         this.initializeParticles();
@@ -50,6 +65,7 @@ class AudioVisualizer {
     for (let i = 0; i < 64; i++) {
       const cube = new THREE.Mesh(geometry, material);
       cube.position.x = (i - 32) * 0.4;
+      this.cubes = this.cubes || [];
       this.cubes.push(cube);
     }
 
@@ -98,6 +114,13 @@ class AudioVisualizer {
   resize() {
     this.canvas.width = window.innerWidth;
     this.canvas.height = window.innerHeight - 100;
+    
+    if (this.has3DSupport) {
+      this.renderer.setSize(this.canvas.width, this.canvas.height);
+      this.camera.aspect = this.canvas.width / this.canvas.height;
+      this.camera.updateProjectionMatrix();
+    }
+    
     if (this.visualizerSelect.value === 'particles') {
       this.initializeParticles();
     }
@@ -379,37 +402,50 @@ class AudioVisualizer {
 
     this.analyser.getByteFrequencyData(this.dataArray);
 
-    switch (this.visualizerSelect.value) {
-      case 'circular':
-        this.renderCircular();
-        break;
-      case 'bars':
-        this.renderBars();
-        break;
-      case 'wave':
-        this.renderWave();
-        break;
-      case 'particles':
-        this.renderParticles();
-        break;
-      case 'spiral':
-        this.renderSpiral();
-        break;
-      case '3dcubes':
-        this.render3DCubes();
-        break;
-      case '3dsphere':
-        this.render3DSphere();
-        break;
-      case '3dterrain':
-        this.render3DTerrain();
-        break;
-      case 'dna':
-        this.renderDNA();
-        break;
-      case 'starfield':
-        this.renderStarfield();
-        break;
+    const visualizerType = this.visualizerSelect.value;
+    
+    // Only attempt 3D rendering if supported
+    if (visualizerType.startsWith('3d') || visualizerType === 'starfield') {
+      if (this.has3DSupport) {
+        switch (visualizerType) {
+          case '3dcubes':
+            this.render3DCubes();
+            break;
+          case '3dsphere':
+            this.render3DSphere();
+            break;
+          case '3dterrain':
+            this.render3DTerrain();
+            break;
+          case 'starfield':
+            this.renderStarfield();
+            break;
+        }
+        // Copy the WebGL canvas to the main canvas
+        this.ctx.drawImage(this.renderer.domElement, 0, 0);
+      }
+    } else {
+      // 2D visualizers
+      switch (visualizerType) {
+        case 'circular':
+          this.renderCircular();
+          break;
+        case 'bars':
+          this.renderBars();
+          break;
+        case 'wave':
+          this.renderWave();
+          break;
+        case 'particles':
+          this.renderParticles();
+          break;
+        case 'spiral':
+          this.renderSpiral();
+          break;
+        case 'dna':
+          this.renderDNA();
+          break;
+      }
     }
 
     this.ctx.shadowBlur = 0;
