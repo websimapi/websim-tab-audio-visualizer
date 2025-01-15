@@ -34,6 +34,12 @@ class AudioVisualizer {
     this.controls = document.querySelector('.controls');
     this.isControlsVisible = true;
 
+    // Initialize arrays for 4D objects
+    this.hypercube = null; 
+    this.tesseract = null;
+    this.spiral4D = null;
+    this.fractal4D = null;
+
     // Set initial canvas size
     this.resizeCanvas();
 
@@ -587,27 +593,19 @@ class AudioVisualizer {
   }
 
   setup4DObjects() {
-    this.setup4DHypercube();
-    this.setup4DTesseract();
-    this.setup4DSpiral();
-    this.setup4DFractal();
-  }
-
-  setup4DHypercube() {
+    // Create vertices array for hypercube
     const vertices = [];
-    const edges = [];
-    
-    // Create 4D hypercube vertices
     for (let i = 0; i < 16; i++) {
-      vertices.push(new THREE.Vector4(
-        (i & 1) * 2 - 1,
-        ((i >> 1) & 1) * 2 - 1,
-        ((i >> 2) & 1) * 2 - 1,
-        ((i >> 3) & 1) * 2 - 1
-      ));
+      vertices.push({
+        x: (i & 1) * 2 - 1,
+        y: ((i >> 1) & 1) * 2 - 1,
+        z: ((i >> 2) & 1) * 2 - 1,
+        w: ((i >> 3) & 1) * 2 - 1
+      });
     }
 
-    // Create edges
+    // Create edges array
+    const edges = [];
     for (let i = 0; i < 16; i++) {
       for (let j = i + 1; j < 16; j++) {
         let diffBits = 0;
@@ -620,81 +618,66 @@ class AudioVisualizer {
       }
     }
 
+    // Setup hypercube
     const geometry = new THREE.BufferGeometry();
     const material = new THREE.LineBasicMaterial({ color: 0x00ffff });
     
     this.hypercube = {
-      vertices,
-      edges,
-      geometry,
-      material,
+      vertices: vertices,
+      edges: edges,
+      geometry: geometry,
+      material: material,
       mesh: new THREE.LineSegments(geometry, material)
     };
-  }
 
-  setup4DTesseract() {
-    const geometry = new THREE.BufferGeometry();
-    const material = new THREE.MeshPhongMaterial({
+    // Setup tesseract
+    const tesseractGeometry = new THREE.BufferGeometry();
+    const tesseractMaterial = new THREE.MeshPhongMaterial({
       color: 0x00ff88,
       wireframe: true,
       transparent: true,
       opacity: 0.8
     });
 
-    // Create tesseract vertices
-    const vertices = [];
-    for (let w = -1; w <= 1; w += 2) {
-      for (let z = -1; z <= 1; z += 2) {
-        for (let y = -1; y <= 1; y += 2) {
-          for (let x = -1; x <= 1; x += 2) {
-            vertices.push(new THREE.Vector4(x, y, z, w));
-          }
-        }
-      }
-    }
-
     this.tesseract = {
-      vertices,
-      geometry,
-      material,
-      mesh: new THREE.Mesh(geometry, material)
+      vertices: vertices.map(v => ({ ...v })),
+      geometry: tesseractGeometry,
+      material: tesseractMaterial,
+      mesh: new THREE.Mesh(tesseractGeometry, tesseractMaterial)
     };
-  }
 
-  setup4DSpiral() {
-    const points = [];
-    const colors = [];
+    // Setup 4D spiral
+    const spiralPoints = [];
+    const spiralColors = [];
     const particleCount = 5000;
 
     for (let i = 0; i < particleCount; i++) {
       const t = i / particleCount * Math.PI * 8;
-      points.push(
+      spiralPoints.push(
         Math.cos(t) * (2 + Math.cos(4 * t)),
         Math.sin(t) * (2 + Math.cos(4 * t)),
-        0.5 * Math.sin(4 * t),
-        Math.cos(3 * t)  // 4th dimension
+        0.5 * Math.sin(4 * t)
       );
       
       const color = new THREE.Color();
       color.setHSL(i / particleCount, 1, 0.5);
-      colors.push(color.r, color.g, color.b);
+      spiralColors.push(color.r, color.g, color.b);
     }
 
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
-    geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    const spiralGeometry = new THREE.BufferGeometry();
+    spiralGeometry.setAttribute('position', new THREE.Float32BufferAttribute(spiralPoints, 3));
+    spiralGeometry.setAttribute('color', new THREE.Float32BufferAttribute(spiralColors, 3));
 
-    const material = new THREE.PointsMaterial({
+    const spiralMaterial = new THREE.PointsMaterial({
       size: 0.05,
       vertexColors: true
     });
 
-    this.spiral4D = new THREE.Points(geometry, material);
-  }
+    this.spiral4D = new THREE.Points(spiralGeometry, spiralMaterial);
 
-  setup4DFractal() {
-    const geometry = new THREE.BufferGeometry();
-    const material = new THREE.ShaderMaterial({
+    // Setup 4D fractal
+    const fractalGeometry = new THREE.PlaneGeometry(2, 2, 128, 128);
+    const fractalMaterial = new THREE.ShaderMaterial({
       uniforms: {
         time: { value: 0 },
         audioData: { value: new Float32Array(128) }
@@ -736,7 +719,7 @@ class AudioVisualizer {
       `
     });
 
-    this.fractal4D = new THREE.Mesh(geometry, material);
+    this.fractal4D = new THREE.Mesh(fractalGeometry, fractalMaterial);
   }
 
   render4DHypercube() {
