@@ -701,19 +701,33 @@ class AudioVisualizer {
 
   async startCapture() {
     try {
+      // Stop any existing stream
       if (this.currentStream) {
         this.currentStream.getTracks().forEach(track => track.stop());
       }
 
+      // Request both audio and video with specific constraints
       const stream = await navigator.mediaDevices.getDisplayMedia({ 
-        video: true,
-        audio: true
+        video: {
+          cursor: 'never'
+        },
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          sampleRate: 44100,
+        },
+        preferCurrentTab: true // Prefer current tab if supported
       });
       
       this.currentStream = stream;
 
+      // Initialize audio context if needed
       if (!this.isInitialized) {
-        this.audioContext = new AudioContext();
+        // Fix for Safari: wait for user interaction
+        if (this.audioContext?.state === 'suspended') {
+          await this.audioContext.resume();
+        }
+        this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
         this.analyser = this.audioContext.createAnalyser();
         this.analyser.fftSize = 2048;
         this.dataArray = new Uint8Array(this.analyser.frequencyBinCount);
@@ -722,29 +736,46 @@ class AudioVisualizer {
 
       const audioTracks = stream.getAudioTracks();
       if (audioTracks.length === 0) {
-        throw new Error('No audio track found in the selected source');
+        throw new Error('No audio track found. Please select a source with audio.');
       }
 
+      // Create and connect audio source
       const source = this.audioContext.createMediaStreamSource(stream);
       source.connect(this.analyser);
       
       this.status.textContent = 'Visualizing audio from selected window/tab...';
       this.startBtn.textContent = 'Change Source';
       
+      // Initialize particles if needed
       if (this.visualizerSelect.value === 'particles') {
         this.initializeParticles();
       }
+
+      // Start rendering
       this.render();
 
-      stream.getAudioTracks()[0].onended = () => {
+      // Handle stream ending
+      const handleStreamEnd = () => {
         this.status.textContent = 'Capture ended. Select a new source to continue.';
         this.startBtn.textContent = 'Select Window/Tab to Capture';
         this.currentStream = null;
+        if (this.audioContext) {
+          source.disconnect();
+        }
       };
+
+      stream.getAudioTracks()[0].onended = handleStreamEnd;
+      stream.getVideoTracks()[0].onended = handleStreamEnd;
 
     } catch (err) {
       console.error('Error capturing media:', err);
-      this.status.textContent = `Error: ${err.message || 'Failed to capture media'}`;
+      if (err.name === 'NotAllowedError') {
+        this.status.textContent = 'Permission denied. Please allow access to continue.';
+      } else if (err.name === 'NotFoundError') {
+        this.status.textContent = 'No audio source found. Please select a source with audio.';
+      } else {
+        this.status.textContent = `Error: ${err.message || 'Failed to capture media'}`;
+      }
       this.startBtn.textContent = 'Try Again';
       this.currentStream = null;
     }
