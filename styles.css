@@ -17,7 +17,7 @@ body {
   text-align: center;
 }
 
-button {
+button, select {
   background: #2196F3;
   color: white;
   border: none;
@@ -29,14 +29,23 @@ button {
   margin: 5px;
 }
 
+select {
+  background: #333;
+  padding: 8px 16px;
+}
+
 button:disabled {
   background: #666;
   cursor: not-allowed;
 }
 
-button:hover:not(:disabled) {
+button:hover:not(:disabled), select:hover {
   background: #1976D2;
   transform: translateY(-1px);
+}
+
+select:hover {
+  background: #444;
 }
 
 #status {
@@ -51,4 +60,8 @@ button:hover:not(:disabled) {
   flex-grow: 1;
   width: 100%;
   background: #000;
+}
+
+.visualizer-controls {
+  margin: 10px 0;
 }

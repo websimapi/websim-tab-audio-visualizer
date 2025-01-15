@@ -9,6 +9,15 @@
   <div class="container">
     <div class="controls">
       <button id="startBtn">Select Window/Tab to Capture</button>
+      <div class="visualizer-controls">
+        <select id="visualizerSelect">
+          <option value="circular">Circular</option>
+          <option value="bars">Classic Bars</option>
+          <option value="wave">Wave</option>
+          <option value="particles">Particles</option>
+          <option value="spiral">Spiral</option>
+        </select>
+      </div>
       <div id="status">Click button to start capturing audio from any window or tab</div>
     </div>
     <canvas id="visualizer"></canvas>
