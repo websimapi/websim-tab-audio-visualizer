@@ -594,18 +594,41 @@ class AudioVisualizer {
 
   setup4DObjects() {
     // Create vertices array for hypercube
-    const vertices = [];
+    this.hypercube = {
+      vertices: [],
+      edges: [],
+      geometry: new THREE.BufferGeometry(),
+      material: new THREE.LineBasicMaterial({ color: 0x00ffff }),
+    };
+
+    // Generate vertices
     for (let i = 0; i < 16; i++) {
-      vertices.push({
+      this.hypercube.vertices.push({
         x: (i & 1) * 2 - 1,
         y: ((i >> 1) & 1) * 2 - 1,
         z: ((i >> 2) & 1) * 2 - 1,
-        w: ((i >> 3) & 1) * 2 - 1
+        w: ((i >> 3) & 1) * 2 - 1,
+        clone: function() {
+          return {
+            x: this.x, y: this.y, z: this.z, w: this.w,
+            applyMatrix4: function(matrix) {
+              const x = this.x * matrix.elements[0] + this.y * matrix.elements[4] + 
+                       this.z * matrix.elements[8] + this.w * matrix.elements[12];
+              const y = this.x * matrix.elements[1] + this.y * matrix.elements[5] + 
+                       this.z * matrix.elements[9] + this.w * matrix.elements[13];
+              const z = this.x * matrix.elements[2] + this.y * matrix.elements[6] + 
+                       this.z * matrix.elements[10] + this.w * matrix.elements[14];
+              const w = this.x * matrix.elements[3] + this.y * matrix.elements[7] + 
+                       this.z * matrix.elements[11] + this.w * matrix.elements[15];
+              this.x = x; this.y = y; this.z = z; this.w = w;
+              return this;
+            }
+          };
+        }
       });
     }
 
-    // Create edges array
-    const edges = [];
+    // Generate edges
     for (let i = 0; i < 16; i++) {
       for (let j = i + 1; j < 16; j++) {
         let diffBits = 0;
@@ -613,38 +636,31 @@ class AudioVisualizer {
           if (((i >> k) & 1) !== ((j >> k) & 1)) diffBits++;
         }
         if (diffBits === 1) {
-          edges.push([i, j]);
+          this.hypercube.edges.push([i, j]);
         }
       }
     }
 
-    // Setup hypercube
-    const geometry = new THREE.BufferGeometry();
-    const material = new THREE.LineBasicMaterial({ color: 0x00ffff });
-    
-    this.hypercube = {
-      vertices: vertices,
-      edges: edges,
-      geometry: geometry,
-      material: material,
-      mesh: new THREE.LineSegments(geometry, material)
-    };
+    this.hypercube.mesh = new THREE.LineSegments(
+      this.hypercube.geometry,
+      this.hypercube.material
+    );
 
     // Setup tesseract
-    const tesseractGeometry = new THREE.BufferGeometry();
-    const tesseractMaterial = new THREE.MeshPhongMaterial({
-      color: 0x00ff88,
-      wireframe: true,
-      transparent: true,
-      opacity: 0.8
-    });
-
     this.tesseract = {
-      vertices: vertices.map(v => ({ ...v })),
-      geometry: tesseractGeometry,
-      material: tesseractMaterial,
-      mesh: new THREE.Mesh(tesseractGeometry, tesseractMaterial)
+      vertices: this.hypercube.vertices.map(v => ({ ...v })),
+      geometry: new THREE.BufferGeometry(),
+      material: new THREE.MeshPhongMaterial({
+        color: 0x00ff88,
+        wireframe: true,
+        transparent: true,
+        opacity: 0.8
+      })
     };
+    this.tesseract.mesh = new THREE.Mesh(
+      this.tesseract.geometry,
+      this.tesseract.material
+    );
 
     // Setup 4D spiral
     const spiralPoints = [];
@@ -723,6 +739,8 @@ class AudioVisualizer {
   }
 
   render4DHypercube() {
+    if (!this.scene || !this.hypercube || !this.hypercube.mesh) return;
+    
     this.scene.clear();
     
     const time = this.clock.getElapsedTime();
