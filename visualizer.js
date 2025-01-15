@@ -40,6 +40,7 @@ class AudioVisualizer {
     // Improved Three.js initialization
     if (this.initThreeJS()) {
       this.setup3DObjects();
+      this.setup4DObjects();
     } else {
       this.disable3DOptions();
     }
@@ -585,6 +586,294 @@ class AudioVisualizer {
     }
   }
 
+  setup4DObjects() {
+    this.setup4DHypercube();
+    this.setup4DTesseract();
+    this.setup4DSpiral();
+    this.setup4DFractal();
+  }
+
+  setup4DHypercube() {
+    const vertices = [];
+    const edges = [];
+    
+    // Create 4D hypercube vertices
+    for (let i = 0; i < 16; i++) {
+      vertices.push(new THREE.Vector4(
+        (i & 1) * 2 - 1,
+        ((i >> 1) & 1) * 2 - 1,
+        ((i >> 2) & 1) * 2 - 1,
+        ((i >> 3) & 1) * 2 - 1
+      ));
+    }
+
+    // Create edges
+    for (let i = 0; i < 16; i++) {
+      for (let j = i + 1; j < 16; j++) {
+        let diffBits = 0;
+        for (let k = 0; k < 4; k++) {
+          if (((i >> k) & 1) !== ((j >> k) & 1)) diffBits++;
+        }
+        if (diffBits === 1) {
+          edges.push([i, j]);
+        }
+      }
+    }
+
+    const geometry = new THREE.BufferGeometry();
+    const material = new THREE.LineBasicMaterial({ color: 0x00ffff });
+    
+    this.hypercube = {
+      vertices,
+      edges,
+      geometry,
+      material,
+      mesh: new THREE.LineSegments(geometry, material)
+    };
+  }
+
+  setup4DTesseract() {
+    const geometry = new THREE.BufferGeometry();
+    const material = new THREE.MeshPhongMaterial({
+      color: 0x00ff88,
+      wireframe: true,
+      transparent: true,
+      opacity: 0.8
+    });
+
+    // Create tesseract vertices
+    const vertices = [];
+    for (let w = -1; w <= 1; w += 2) {
+      for (let z = -1; z <= 1; z += 2) {
+        for (let y = -1; y <= 1; y += 2) {
+          for (let x = -1; x <= 1; x += 2) {
+            vertices.push(new THREE.Vector4(x, y, z, w));
+          }
+        }
+      }
+    }
+
+    this.tesseract = {
+      vertices,
+      geometry,
+      material,
+      mesh: new THREE.Mesh(geometry, material)
+    };
+  }
+
+  setup4DSpiral() {
+    const points = [];
+    const colors = [];
+    const particleCount = 5000;
+
+    for (let i = 0; i < particleCount; i++) {
+      const t = i / particleCount * Math.PI * 8;
+      points.push(
+        Math.cos(t) * (2 + Math.cos(4 * t)),
+        Math.sin(t) * (2 + Math.cos(4 * t)),
+        0.5 * Math.sin(4 * t),
+        Math.cos(3 * t)  // 4th dimension
+      );
+      
+      const color = new THREE.Color();
+      color.setHSL(i / particleCount, 1, 0.5);
+      colors.push(color.r, color.g, color.b);
+    }
+
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+
+    const material = new THREE.PointsMaterial({
+      size: 0.05,
+      vertexColors: true
+    });
+
+    this.spiral4D = new THREE.Points(geometry, material);
+  }
+
+  setup4DFractal() {
+    const geometry = new THREE.BufferGeometry();
+    const material = new THREE.ShaderMaterial({
+      uniforms: {
+        time: { value: 0 },
+        audioData: { value: new Float32Array(128) }
+      },
+      vertexShader: `
+        varying vec3 vPosition;
+        void main() {
+          vPosition = position;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float time;
+        uniform float audioData[128];
+        varying vec3 vPosition;
+        
+        void main() {
+          vec3 color = vec3(0.0);
+          float intensity = 0.0;
+          
+          for(int i = 0; i < 8; i++) {
+            float t = time * 0.5 + float(i) * 0.2;
+            vec3 p = vPosition;
+            p.x += sin(t + p.y) * audioData[i * 16];
+            p.y += cos(t + p.z) * audioData[i * 16 + 8];
+            p.z += sin(t + p.x) * audioData[i * 16 + 4];
+            
+            intensity += 1.0 / length(p);
+          }
+          
+          color = vec3(
+            sin(intensity * 3.0) * 0.5 + 0.5,
+            sin(intensity * 4.0) * 0.5 + 0.5,
+            sin(intensity * 5.0) * 0.5 + 0.5
+          );
+          
+          gl_FragColor = vec4(color, 1.0);
+        }
+      `
+    });
+
+    this.fractal4D = new THREE.Mesh(geometry, material);
+  }
+
+  render4DHypercube() {
+    this.scene.clear();
+    
+    const time = this.clock.getElapsedTime();
+    const w = Math.sin(time * 0.5) * 0.5;
+    
+    // Project 4D vertices to 3D
+    const projectedPoints = [];
+    this.hypercube.vertices.forEach(v4 => {
+      const scale = 1 / (2 - v4.w);
+      projectedPoints.push(
+        new THREE.Vector3(
+          v4.x * scale,
+          v4.y * scale,
+          v4.z * scale
+        )
+      );
+    });
+
+    // Update geometry
+    const positions = [];
+    this.hypercube.edges.forEach(([i, j]) => {
+      positions.push(
+        projectedPoints[i].x, projectedPoints[i].y, projectedPoints[i].z,
+        projectedPoints[j].x, projectedPoints[j].y, projectedPoints[j].z
+      );
+    });
+
+    this.hypercube.geometry.setAttribute(
+      'position',
+      new THREE.Float32BufferAttribute(positions, 3)
+    );
+
+    this.scene.add(this.hypercube.mesh);
+    this.composer.render();
+  }
+
+  render4DTesseract() {
+    this.scene.clear();
+    
+    const time = this.clock.getElapsedTime();
+    const avgFrequency = this.getAverageFrequency();
+    
+    // 4D rotation matrices
+    const rotationXY = (angle) => {
+      const c = Math.cos(angle);
+      const s = Math.sin(angle);
+      return new THREE.Matrix4().set(
+        c, -s, 0, 0,
+        s, c, 0, 0,
+        0, 0, 1, 0,
+        0, 0, 0, 1
+      );
+    };
+
+    const rotationZW = (angle) => {
+      const c = Math.cos(angle);
+      const s = Math.sin(angle);
+      return new THREE.Matrix4().set(
+        1, 0, 0, 0,
+        0, 1, 0, 0,
+        0, 0, c, -s,
+        0, 0, s, c
+      );
+    };
+
+    // Project and update vertices
+    const positions = [];
+    this.tesseract.vertices.forEach(v4 => {
+      // Apply 4D rotations
+      const rotated = v4.clone()
+        .applyMatrix4(rotationXY(time))
+        .applyMatrix4(rotationZW(time * 0.5));
+
+      // Project to 3D
+      const scale = 1 / (2 - rotated.w);
+      positions.push(
+        rotated.x * scale * (1 + avgFrequency),
+        rotated.y * scale * (1 + avgFrequency),
+        rotated.z * scale * (1 + avgFrequency)
+      );
+    });
+
+    this.tesseract.geometry.setAttribute(
+      'position',
+      new THREE.Float32BufferAttribute(positions, 3)
+    );
+
+    this.scene.add(this.tesseract.mesh);
+    this.composer.render();
+  }
+
+  render4DSpiral() {
+    this.scene.clear();
+    
+    const time = this.clock.getElapsedTime();
+    const positions = this.spiral4D.geometry.attributes.position;
+    const colors = this.spiral4D.geometry.attributes.color;
+    
+    for (let i = 0; i < positions.count; i++) {
+      const t = i / positions.count * Math.PI * 8;
+      const audio = this.dataArray[i % this.dataArray.length] / 255.0;
+      
+      // Update position based on audio and time
+      positions.array[i * 3] *= 1 + audio * 0.1;
+      positions.array[i * 3 + 1] *= 1 + audio * 0.1;
+      positions.array[i * 3 + 2] = Math.sin(4 * t + time) * (1 + audio);
+      
+      // Update color
+      const color = new THREE.Color();
+      color.setHSL((t + time) % 1, 1, 0.5 + audio * 0.5);
+      colors.array[i * 3] = color.r;
+      colors.array[i * 3 + 1] = color.g;
+      colors.array[i * 3 + 2] = color.b;
+    }
+    
+    positions.needsUpdate = true;
+    colors.needsUpdate = true;
+    
+    this.scene.add(this.spiral4D);
+    this.composer.render();
+  }
+
+  render4DFractal() {
+    this.scene.clear();
+    
+    this.fractal4D.material.uniforms.time.value = this.clock.getElapsedTime();
+    this.fractal4D.material.uniforms.audioData.value = new Float32Array(
+      Array.from(this.dataArray).map(x => x / 255.0)
+    );
+    
+    this.scene.add(this.fractal4D);
+    this.composer.render();
+  }
+
   render() {
     if (!this.analyser) return;
     this.analyser.getByteFrequencyData(this.dataArray);
@@ -603,6 +892,16 @@ class AudioVisualizer {
         case '3dgalaxy': this.render3DGalaxy(); break;
         case '3dflower': this.render3DFlower(); break;
         case '3dvortex': this.render3DVortex(); break;
+      }
+    } else if (visualizerType.startsWith('4d')) {
+      this.canvas.style.display = 'none';
+      this.renderer.domElement.style.display = 'block';
+
+      switch (visualizerType) {
+        case '4dhypercube': this.render4DHypercube(); break;
+        case '4dtesseract': this.render4DTesseract(); break;
+        case '4dspiral': this.render4DSpiral(); break;
+        case '4dfractal': this.render4DFractal(); break;
       }
     } else {
       this.canvas.style.display = 'block';
@@ -701,33 +1000,19 @@ class AudioVisualizer {
 
   async startCapture() {
     try {
-      // Stop any existing stream
       if (this.currentStream) {
         this.currentStream.getTracks().forEach(track => track.stop());
       }
 
-      // Request both audio and video with specific constraints
       const stream = await navigator.mediaDevices.getDisplayMedia({ 
-        video: {
-          cursor: 'never'
-        },
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          sampleRate: 44100,
-        },
-        preferCurrentTab: true // Prefer current tab if supported
+        video: true,
+        audio: true
       });
       
       this.currentStream = stream;
 
-      // Initialize audio context if needed
       if (!this.isInitialized) {
-        // Fix for Safari: wait for user interaction
-        if (this.audioContext?.state === 'suspended') {
-          await this.audioContext.resume();
-        }
-        this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        this.audioContext = new AudioContext();
         this.analyser = this.audioContext.createAnalyser();
         this.analyser.fftSize = 2048;
         this.dataArray = new Uint8Array(this.analyser.frequencyBinCount);
@@ -736,46 +1021,29 @@ class AudioVisualizer {
 
       const audioTracks = stream.getAudioTracks();
       if (audioTracks.length === 0) {
-        throw new Error('No audio track found. Please select a source with audio.');
+        throw new Error('No audio track found in the selected source');
       }
 
-      // Create and connect audio source
       const source = this.audioContext.createMediaStreamSource(stream);
       source.connect(this.analyser);
       
       this.status.textContent = 'Visualizing audio from selected window/tab...';
       this.startBtn.textContent = 'Change Source';
       
-      // Initialize particles if needed
       if (this.visualizerSelect.value === 'particles') {
         this.initializeParticles();
       }
-
-      // Start rendering
       this.render();
 
-      // Handle stream ending
-      const handleStreamEnd = () => {
+      stream.getAudioTracks()[0].onended = () => {
         this.status.textContent = 'Capture ended. Select a new source to continue.';
         this.startBtn.textContent = 'Select Window/Tab to Capture';
         this.currentStream = null;
-        if (this.audioContext) {
-          source.disconnect();
-        }
       };
-
-      stream.getAudioTracks()[0].onended = handleStreamEnd;
-      stream.getVideoTracks()[0].onended = handleStreamEnd;
 
     } catch (err) {
       console.error('Error capturing media:', err);
-      if (err.name === 'NotAllowedError') {
-        this.status.textContent = 'Permission denied. Please allow access to continue.';
-      } else if (err.name === 'NotFoundError') {
-        this.status.textContent = 'No audio source found. Please select a source with audio.';
-      } else {
-        this.status.textContent = `Error: ${err.message || 'Failed to capture media'}`;
-      }
+      this.status.textContent = `Error: ${err.message || 'Failed to capture media'}`;
       this.startBtn.textContent = 'Try Again';
       this.currentStream = null;
     }
