@@ -3,7 +3,7 @@ import * as THREE from 'three';
 class AudioVisualizer {
   constructor() {
     this.canvas = document.getElementById('visualizer');
-    this.ctx = null;
+    this.ctx = this.canvas.getContext('2d');
     this.audioContext = null;
     this.analyser = null;
     this.dataArray = null;
@@ -14,6 +14,11 @@ class AudioVisualizer {
     this.currentStream = null;
     this.particles = [];
     this.has3DSupport = false;
+    this.clock = new THREE.Clock();
+
+    // Handle 2D Canvas
+    this.canvas.width = window.innerWidth;
+    this.canvas.height = window.innerHeight - 100;
 
     // Improved Three.js initialization
     if (this.initThreeJS()) {
@@ -28,34 +33,30 @@ class AudioVisualizer {
 
   initThreeJS() {
     try {
-      // Test WebGL support first
       const canvas = document.createElement('canvas');
       const gl = canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
-      if (!gl) {
-        throw new Error('WebGL not supported');
-      }
+      if (!gl) throw new Error('WebGL not supported');
 
-      // Initialize Three.js components
       this.scene = new THREE.Scene();
       this.camera = new THREE.PerspectiveCamera(75, window.innerWidth / (window.innerHeight - 100), 0.1, 1000);
+      
       this.renderer = new THREE.WebGLRenderer({ 
         antialias: true,
         alpha: true,
         powerPreference: "high-performance"
       });
       
-      // Configure renderer
       this.renderer.setPixelRatio(window.devicePixelRatio);
       this.renderer.setSize(window.innerWidth, window.innerHeight - 100);
       this.renderer.setClearColor(0x000000, 0);
       
-      // Position camera
       this.camera.position.z = 5;
       
-      // Add renderer to DOM
       const container = document.getElementById('visualizer');
-      container.innerHTML = ''; // Clear existing canvas
       container.appendChild(this.renderer.domElement);
+      
+      // Add post-processing
+      this.composer = new THREE.EffectComposer(this.renderer);
       
       this.has3DSupport = true;
       return true;
@@ -66,6 +67,79 @@ class AudioVisualizer {
     }
   }
 
+  setup3DObjects() {
+    // Enhanced cube setup with better materials
+    this.cubes = [];
+    const geometry = new THREE.BoxGeometry(0.3, 0.3, 0.3);
+    const material = new THREE.MeshPhongMaterial({ 
+      color: 0x00ff00,
+      specular: 0x050505,
+      shininess: 100,
+      emissive: 0x001100
+    });
+
+    for (let i = 0; i < 64; i++) {
+      const cube = new THREE.Mesh(geometry, material.clone());
+      cube.position.x = (i - 32) * 0.4;
+      cube.originalY = cube.position.y = 0;
+      this.cubes.push(cube);
+    }
+
+    // Enhanced lighting
+    const directionalLight = new THREE.DirectionalLight(0xffffff, 1.5);
+    directionalLight.position.set(1, 1, 1);
+    this.scene.add(directionalLight);
+
+    const ambientLight = new THREE.AmbientLight(0x404040, 0.5);
+    this.scene.add(ambientLight);
+
+    // Enhanced sphere with more detail
+    const sphereGeometry = new THREE.SphereGeometry(2, 128, 128);
+    const sphereMaterial = new THREE.MeshPhongMaterial({
+      color: 0x0088ff,
+      wireframe: true,
+      emissive: 0x001133,
+      specular: 0x006699,
+      shininess: 30
+    });
+    this.sphere = new THREE.Mesh(sphereGeometry, sphereMaterial);
+
+    // Enhanced terrain
+    const terrainGeometry = new THREE.PlaneGeometry(20, 20, 256, 256);
+    const terrainMaterial = new THREE.MeshPhongMaterial({
+      color: 0x00ff88,
+      wireframe: true,
+      specular: 0x009900,
+      shininess: 30,
+      emissive: 0x003311
+    });
+    this.terrain = new THREE.Mesh(terrainGeometry, terrainMaterial);
+    this.terrain.rotation.x = -Math.PI / 2;
+    this.terrain.position.y = -2;
+
+    // Enhanced starfield
+    const starGeometry = new THREE.BufferGeometry();
+    const starMaterial = new THREE.PointsMaterial({
+      color: 0xffffff,
+      size: 0.05,
+      transparent: true,
+      opacity: 0.8,
+      sizeAttenuation: true,
+      blending: THREE.AdditiveBlending
+    });
+
+    const starVertices = [];
+    for (let i = 0; i < 5000; i++) {
+      const x = (Math.random() - 0.5) * 50;
+      const y = (Math.random() - 0.5) * 50;
+      const z = (Math.random() - 0.5) * 50;
+      starVertices.push(x, y, z);
+    }
+
+    starGeometry.setAttribute('position', new THREE.Float32BufferAttribute(starVertices, 3));
+    this.stars = new THREE.Points(starGeometry, starMaterial);
+  }
+
   disable3DOptions() {
     // Remove 3D options from select dropdown
     const options = this.visualizerSelect.options;
@@ -74,74 +148,6 @@ class AudioVisualizer {
         options[i].remove();
       }
     }
-  }
-
-  setup3DObjects() {
-    // Create cube array
-    this.cubes = [];
-    const geometry = new THREE.BoxGeometry(0.3, 0.3, 0.3);
-    const material = new THREE.MeshPhongMaterial({ 
-      color: 0x00ff00,
-      specular: 0x050505,
-      shininess: 100
-    });
-
-    for (let i = 0; i < 64; i++) {
-      const cube = new THREE.Mesh(geometry, material);
-      cube.position.x = (i - 32) * 0.4;
-      cube.position.y = 0;
-      this.cubes.push(cube);
-    }
-
-    // Setup lighting
-    const directionalLight = new THREE.DirectionalLight(0xffffff, 1);
-    directionalLight.position.set(1, 1, 1);
-    this.scene.add(directionalLight);
-
-    const ambientLight = new THREE.AmbientLight(0x404040);
-    this.scene.add(ambientLight);
-
-    // Setup sphere
-    const sphereGeometry = new THREE.SphereGeometry(2, 64, 64);
-    const sphereMaterial = new THREE.MeshPhongMaterial({
-      color: 0x0088ff,
-      wireframe: true,
-      emissive: 0x001133
-    });
-    this.sphere = new THREE.Mesh(sphereGeometry, sphereMaterial);
-
-    // Setup terrain
-    const terrainGeometry = new THREE.PlaneGeometry(20, 20, 128, 128);
-    const terrainMaterial = new THREE.MeshPhongMaterial({
-      color: 0x00ff88,
-      wireframe: true,
-      specular: 0x009900,
-      shininess: 30
-    });
-    this.terrain = new THREE.Mesh(terrainGeometry, terrainMaterial);
-    this.terrain.rotation.x = -Math.PI / 2;
-    this.terrain.position.y = -2;
-
-    // Setup stars
-    const starGeometry = new THREE.BufferGeometry();
-    const starMaterial = new THREE.PointsMaterial({
-      color: 0xffffff,
-      size: 0.05,
-      transparent: true,
-      opacity: 0.8,
-      sizeAttenuation: true
-    });
-
-    const starVertices = [];
-    for (let i = 0; i < 2000; i++) {
-      const x = (Math.random() - 0.5) * 40;
-      const y = (Math.random() - 0.5) * 40;
-      const z = (Math.random() - 0.5) * 40;
-      starVertices.push(x, y, z);
-    }
-
-    starGeometry.setAttribute('position', new THREE.Float32BufferAttribute(starVertices, 3));
-    this.stars = new THREE.Points(starGeometry, starMaterial);
   }
 
   setupEventListeners() {
@@ -160,6 +166,8 @@ class AudioVisualizer {
       this.camera.aspect = window.innerWidth / (window.innerHeight - 100);
       this.camera.updateProjectionMatrix();
     }
+    this.canvas.width = window.innerWidth;
+    this.canvas.height = window.innerHeight - 100;
   }
 
   initializeParticles() {
@@ -367,17 +375,26 @@ class AudioVisualizer {
   render3DCubes() {
     this.scene.clear();
     
-    // Update and add cubes
+    const time = this.clock.getElapsedTime();
+    const avgFrequency = this.getAverageFrequency();
+    
     this.cubes.forEach((cube, i) => {
       const value = this.dataArray[i] / 128.0;
-      cube.scale.y = value * 3 + 0.1;
-      cube.material.color.setHSL(i / this.cubes.length, 1, 0.5);
-      cube.material.emissive.setHSL(i / this.cubes.length, 1, 0.2);
+      cube.scale.y = value * 5 + 0.1;
+      cube.position.y = cube.originalY + (value * 2);
+      cube.rotation.x += 0.01 * value;
+      cube.rotation.z += 0.01 * value;
+      
+      // Dynamic color based on frequency
+      cube.material.color.setHSL(i / this.cubes.length, 0.8, value * 0.5 + 0.2);
+      cube.material.emissive.setHSL(i / this.cubes.length, 1, value * 0.2);
+      
       this.scene.add(cube);
     });
 
-    this.camera.position.x = Math.sin(Date.now() * 0.001) * 3;
-    this.camera.position.z = Math.cos(Date.now() * 0.001) * 3 + 5;
+    // Dynamic camera movement based on audio
+    this.camera.position.x = Math.sin(time * 0.5) * (3 + avgFrequency * 0.5);
+    this.camera.position.z = Math.cos(time * 0.5) * (5 + avgFrequency * 0.5);
     this.camera.lookAt(0, 0, 0);
     
     this.renderer.render(this.scene, this.camera);
@@ -388,21 +405,22 @@ class AudioVisualizer {
     this.scene.add(this.sphere);
     
     const vertices = this.sphere.geometry.attributes.position;
-    const originalPositions = this.sphere.geometry.attributes.position.array.slice();
+    const avgFrequency = this.getAverageFrequency();
     
     for (let i = 0; i < vertices.count; i++) {
-      const amp = this.dataArray[i % this.dataArray.length] / 255.0;
       const idx = i * 3;
-      const offset = 0.5 * amp;
+      const audio = this.dataArray[i % this.dataArray.length] / 255.0;
+      const angle = (i / vertices.count) * Math.PI * 2;
+      const frequency = audio * 2;
       
-      vertices.array[idx] = originalPositions[idx] * (1 + offset);
-      vertices.array[idx + 1] = originalPositions[idx + 1] * (1 + offset);
-      vertices.array[idx + 2] = originalPositions[idx + 2] * (1 + offset);
+      vertices.array[idx] *= 1 + frequency * Math.sin(angle);
+      vertices.array[idx + 1] *= 1 + frequency * Math.cos(angle);
+      vertices.array[idx + 2] *= 1 + frequency;
     }
     
     vertices.needsUpdate = true;
-    this.sphere.rotation.x += 0.01;
-    this.sphere.rotation.y += 0.01;
+    this.sphere.rotation.x += 0.01 * (1 + avgFrequency * 0.5);
+    this.sphere.rotation.y += 0.01 * (1 + avgFrequency * 0.5);
     
     this.renderer.render(this.scene, this.camera);
   }
@@ -450,60 +468,48 @@ class AudioVisualizer {
     this.renderer.render(this.scene, this.camera);
   }
 
+  getAverageFrequency() {
+    return this.dataArray.reduce((a, b) => a + b, 0) / this.dataArray.length / 255;
+  }
+
   render = () => {
     if (!this.analyser) return;
+    this.analyser.getByteFrequencyData(this.dataArray);
 
-    const ctx = document.createElement('canvas').getContext('2d');
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.1)';
-    ctx.fillRect(0, 0, window.innerWidth, window.innerHeight - 100);
     const visualizerType = this.visualizerSelect.value;
     
-    // Only attempt 3D rendering if supported
     if (visualizerType.startsWith('3d') || visualizerType === 'starfield') {
       if (this.has3DSupport) {
+        this.canvas.style.display = 'none';
+        this.renderer.domElement.style.display = 'block';
+        
         switch (visualizerType) {
-          case '3dcubes':
-            this.render3DCubes();
-            break;
-          case '3dsphere':
-            this.render3DSphere();
-            break;
-          case '3dterrain':
-            this.render3DTerrain();
-            break;
-          case 'starfield':
-            this.renderStarfield();
-            break;
+          case '3dcubes': this.render3DCubes(); break;
+          case '3dsphere': this.render3DSphere(); break;
+          case '3dterrain': this.render3DTerrain(); break;
+          case 'starfield': this.renderStarfield(); break;
         }
-        // Copy the WebGL canvas to the main canvas
-        ctx.drawImage(this.renderer.domElement, 0, 0);
       }
     } else {
-      // 2D visualizers
-      this.ctx = ctx;
+      this.canvas.style.display = 'block';
+      if (this.renderer) {
+        this.renderer.domElement.style.display = 'none';
+      }
+      
+      // Clear the 2D canvas
+      this.ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
+      this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+      
       switch (visualizerType) {
-        case 'circular':
-          this.renderCircular();
-          break;
-        case 'bars':
-          this.renderBars();
-          break;
-        case 'wave':
-          this.renderWave();
-          break;
-        case 'particles':
-          this.renderParticles();
-          break;
-        case 'spiral':
-          this.renderSpiral();
-          break;
-        case 'dna':
-          this.renderDNA();
-          break;
+        case 'circular': this.renderCircular(); break;
+        case 'bars': this.renderBars(); break;
+        case 'wave': this.renderWave(); break;
+        case 'particles': this.renderParticles(); break;
+        case 'spiral': this.renderSpiral(); break;
+        case 'dna': this.renderDNA(); break;
       }
     }
 
-    ctx.shadowBlur = 0;
     requestAnimationFrame(this.render);
   }
 }
