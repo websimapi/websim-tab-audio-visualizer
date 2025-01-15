@@ -8,6 +8,7 @@ class AudioVisualizer {
     this.isInitialized = false;
     this.startBtn = document.getElementById('startBtn');
     this.status = document.getElementById('status');
+    this.currentStream = null;
     
     this.setupEventListeners();
     this.resize();
@@ -20,17 +21,24 @@ class AudioVisualizer {
 
   resize() {
     this.canvas.width = window.innerWidth;
-    this.canvas.height = window.innerHeight - 100; // Account for controls
+    this.canvas.height = window.innerHeight - 100;
   }
 
   async startCapture() {
     try {
-      // Request user to select a tab for capture
+      // Stop any existing stream
+      if (this.currentStream) {
+        this.currentStream.getTracks().forEach(track => track.stop());
+      }
+
+      // Request user to select a screen/window/tab for capture
       const stream = await navigator.mediaDevices.getDisplayMedia({ 
-        video: false,
+        video: true, // Enable video to allow window selection
         audio: true
       });
       
+      this.currentStream = stream;
+
       // Initialize audio context if needed
       if (!this.isInitialized) {
         this.audioContext = new AudioContext();
@@ -40,67 +48,79 @@ class AudioVisualizer {
         this.isInitialized = true;
       }
 
-      // Connect the stream
+      // Connect the audio stream
+      const audioTracks = stream.getAudioTracks();
+      if (audioTracks.length === 0) {
+        throw new Error('No audio track found in the selected source');
+      }
+
       const source = this.audioContext.createMediaStreamSource(stream);
       source.connect(this.analyser);
-      // Don't connect to destination to avoid echo
       
-      this.status.textContent = 'Visualizing tab audio...';
-      this.startBtn.textContent = 'Change Tab';
+      this.status.textContent = 'Visualizing audio from selected window/tab...';
+      this.startBtn.textContent = 'Change Source';
       
       // Start rendering
       this.render();
 
       // Handle stream end
       stream.getAudioTracks()[0].onended = () => {
-        this.status.textContent = 'Tab audio capture ended';
-        this.startBtn.textContent = 'Select Tab to Visualize';
+        this.status.textContent = 'Capture ended. Select a new source to continue.';
+        this.startBtn.textContent = 'Select Window/Tab to Capture';
+        this.currentStream = null;
       };
 
     } catch (err) {
-      console.error('Error capturing tab audio:', err);
-      this.status.textContent = 'Error capturing tab audio';
+      console.error('Error capturing media:', err);
+      this.status.textContent = `Error: ${err.message || 'Failed to capture media'}`;
+      this.startBtn.textContent = 'Try Again';
+      this.currentStream = null;
     }
   }
 
   render = () => {
     if (!this.analyser) return;
 
-    // Clear canvas
+    // Create fade effect
     this.ctx.fillStyle = 'rgba(0, 0, 0, 0.1)';
     this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
 
     // Get frequency data
     this.analyser.getByteFrequencyData(this.dataArray);
 
-    // Calculate bar width and spacing
-    const barWidth = (this.canvas.width / this.analyser.frequencyBinCount) * 2.5;
     const centerX = this.canvas.width / 2;
     const centerY = this.canvas.height / 2;
     
     // Draw circular visualizer
-    for (let i = 0; i < this.analyser.frequencyBinCount; i++) {
+    const barCount = this.analyser.frequencyBinCount / 2; // Use half for better visualization
+    const barWidth = (this.canvas.width / barCount) * 2.5;
+    
+    for (let i = 0; i < barCount; i++) {
       const amplitude = this.dataArray[i];
-      const barHeight = amplitude * 0.5;
-      const angle = (i * Math.PI * 2) / this.analyser.frequencyBinCount;
+      const barHeight = amplitude * 0.75; // Increased multiplier for more dramatic effect
+      const angle = (i * Math.PI * 2) / barCount;
       
-      // Calculate start and end points
-      const innerRadius = 100;
+      // Calculate start and end points with dynamic inner radius
+      const innerRadius = 100 + (amplitude * 0.2); // Dynamic inner radius based on amplitude
       const x1 = centerX + Math.cos(angle) * innerRadius;
       const y1 = centerY + Math.sin(angle) * innerRadius;
       const x2 = centerX + Math.cos(angle) * (innerRadius + barHeight);
       const y2 = centerY + Math.sin(angle) * (innerRadius + barHeight);
       
-      // Draw bar
+      // Draw bar with glow effect
       this.ctx.beginPath();
-      this.ctx.strokeStyle = `hsl(${(i / this.analyser.frequencyBinCount) * 360}, 100%, 50%)`;
+      this.ctx.strokeStyle = `hsl(${(i / barCount) * 360}, 100%, ${50 + (amplitude * 0.2)}%)`;
       this.ctx.lineWidth = barWidth;
-      this.ctx.moveTo(x1, y1);
+      this.ctx.moveTo(x1, y1); // Use moveTo instead of lineTo for the first point
       this.ctx.lineTo(x2, y2);
       this.ctx.stroke();
+      
+      // Add glow effect
+      this.ctx.shadowBlur = 15;
+      this.ctx.shadowColor = `hsl(${(i / barCount) * 360}, 100%, 50%)`;
     }
 
-    // Request next frame
+    this.ctx.shadowBlur = 0; // Reset shadow for next frame
     requestAnimationFrame(this.render);
   }
 }

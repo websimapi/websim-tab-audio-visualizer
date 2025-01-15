@@ -25,17 +25,26 @@ button {
   border-radius: 4px;
   font-size: 16px;
   cursor: pointer;
-  transition: background 0.3s;
+  transition: all 0.3s;
+  margin: 5px;
 }
 
-button:hover {
+button:disabled {
+  background: #666;
+  cursor: not-allowed;
+}
+
+button:hover:not(:disabled) {
   background: #1976D2;
+  transform: translateY(-1px);
 }
 
 #status {
   margin-top: 10px;
   font-size: 14px;
   color: #aaa;
+  max-width: 600px;
+  margin: 10px auto;
 }
 
 #visualizer {
