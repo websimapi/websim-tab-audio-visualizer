@@ -60,10 +60,17 @@ select:hover {
   margin: 10px auto;
 }
 
-#visualizer {
+#visualizer-container {
   flex-grow: 1;
   width: 100%;
   background: #000;
+  position: relative;
+}
+
+#visualizer {
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 
 .visualizer-controls {

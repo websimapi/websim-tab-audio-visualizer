@@ -3,7 +3,17 @@ import * as THREE from 'three';
 class AudioVisualizer {
   constructor() {
     this.canvas = document.getElementById('visualizer');
+    this.visualizerContainer = document.getElementById('visualizer-container');
+    
+    if (!this.canvas) {
+      throw new Error('Canvas element not found');
+    }
+    
     this.ctx = this.canvas.getContext('2d');
+    if (!this.ctx) {
+      throw new Error('Could not get 2D context');
+    }
+    
     this.audioContext = null;
     this.analyser = null;
     this.dataArray = null;
@@ -16,9 +26,8 @@ class AudioVisualizer {
     this.has3DSupport = false;
     this.clock = new THREE.Clock();
 
-    // Handle 2D Canvas
-    this.canvas.width = window.innerWidth;
-    this.canvas.height = window.innerHeight - 100;
+    // Set initial canvas size
+    this.resizeCanvas();
 
     // Improved Three.js initialization
     if (this.initThreeJS()) {
@@ -28,7 +37,6 @@ class AudioVisualizer {
     }
 
     this.setupEventListeners();
-    this.resize();
   }
 
   initThreeJS() {
@@ -52,7 +60,7 @@ class AudioVisualizer {
       
       this.camera.position.z = 5;
       
-      const container = document.getElementById('visualizer');
+      const container = document.getElementById('visualizer-container');
       container.appendChild(this.renderer.domElement);
       
       // Add post-processing
@@ -160,14 +168,20 @@ class AudioVisualizer {
     });
   }
 
+  resizeCanvas() {
+    const containerRect = this.visualizerContainer.getBoundingClientRect();
+    this.canvas.width = containerRect.width;
+    this.canvas.height = containerRect.height;
+  }
+
   resize() {
     if (this.has3DSupport) {
-      this.renderer.setSize(window.innerWidth, window.innerHeight - 100);
-      this.camera.aspect = window.innerWidth / (window.innerHeight - 100);
+      const containerRect = this.visualizerContainer.getBoundingClientRect();
+      this.renderer.setSize(containerRect.width, containerRect.height);
+      this.camera.aspect = containerRect.width / containerRect.height;
       this.camera.updateProjectionMatrix();
     }
-    this.canvas.width = window.innerWidth;
-    this.canvas.height = window.innerHeight - 100;
+    this.resizeCanvas();
   }
 
   initializeParticles() {
@@ -175,8 +189,8 @@ class AudioVisualizer {
     const particleCount = 100;
     for (let i = 0; i < particleCount; i++) {
       this.particles.push({
-        x: Math.random() * window.innerWidth,
-        y: Math.random() * (window.innerHeight - 100),
+        x: Math.random() * this.canvas.width,
+        y: Math.random() * this.canvas.height,
         size: Math.random() * 5 + 2,
         speedX: Math.random() * 2 - 1,
         speedY: Math.random() * 2 - 1
@@ -236,10 +250,10 @@ class AudioVisualizer {
   }
 
   renderCircular() {
-    const centerX = window.innerWidth / 2;
-    const centerY = (window.innerHeight - 100) / 2;
+    const centerX = this.canvas.width / 2;
+    const centerY = this.canvas.height / 2;
     const barCount = this.analyser.frequencyBinCount / 2;
-    const barWidth = (window.innerWidth / barCount) * 2.5;
+    const barWidth = (this.canvas.width / barCount) * 2.5;
     
     for (let i = 0; i < barCount; i++) {
       const amplitude = this.dataArray[i];
@@ -265,15 +279,15 @@ class AudioVisualizer {
   }
 
   renderBars() {
-    const barWidth = window.innerWidth / this.analyser.frequencyBinCount * 2.5;
+    const barWidth = this.canvas.width / this.analyser.frequencyBinCount * 2.5;
     const barSpacing = 1;
     
     for (let i = 0; i < this.analyser.frequencyBinCount; i++) {
       const barHeight = this.dataArray[i] * 2;
       const x = i * (barWidth + barSpacing);
-      const y = (window.innerHeight - 100) - barHeight;
+      const y = this.canvas.height - barHeight;
       
-      const gradient = this.ctx.createLinearGradient(x, y, x, window.innerHeight - 100);
+      const gradient = this.ctx.createLinearGradient(x, y, x, this.canvas.height);
       gradient.addColorStop(0, `hsl(${i / this.analyser.frequencyBinCount * 360}, 100%, 50%)`);
       gradient.addColorStop(1, `hsl(${i / this.analyser.frequencyBinCount * 360}, 100%, 20%)`);
       
@@ -284,11 +298,11 @@ class AudioVisualizer {
 
   renderWave() {
     this.ctx.beginPath();
-    this.ctx.moveTo(0, (window.innerHeight - 100) / 2);
+    this.ctx.moveTo(0, this.canvas.height / 2);
     
     for (let i = 0; i < this.analyser.frequencyBinCount; i++) {
-      const x = (i / this.analyser.frequencyBinCount) * window.innerWidth;
-      const y = ((window.innerHeight - 100) / 2) + (this.dataArray[i] - 128) * 1.5;
+      const x = (i / this.analyser.frequencyBinCount) * this.canvas.width;
+      const y = this.canvas.height / 2 + (this.dataArray[i] - 128) * 1.5;
       
       if (i === 0) {
         this.ctx.moveTo(x, y);
@@ -309,8 +323,8 @@ class AudioVisualizer {
       particle.x += particle.speedX * (avgFrequency / 50);
       particle.y += particle.speedY * (avgFrequency / 50);
       
-      if (particle.x < 0 || particle.x > window.innerWidth) particle.speedX *= -1;
-      if (particle.y < 0 || particle.y > window.innerHeight - 100) particle.speedY *= -1;
+      if (particle.x < 0 || particle.x > this.canvas.width) particle.speedX *= -1;
+      if (particle.y < 0 || particle.y > this.canvas.height) particle.speedY *= -1;
       
       const hue = (avgFrequency + Date.now() / 50) % 360;
       this.ctx.fillStyle = `hsla(${hue}, 100%, 50%, 0.8)`;
@@ -321,9 +335,9 @@ class AudioVisualizer {
   }
 
   renderSpiral() {
-    const centerX = window.innerWidth / 2;
-    const centerY = (window.innerHeight - 100) / 2;
-    const maxRadius = Math.min(window.innerWidth, window.innerHeight - 100) / 2;
+    const centerX = this.canvas.width / 2;
+    const centerY = this.canvas.height / 2;
+    const maxRadius = Math.min(this.canvas.width, this.canvas.height) / 2;
     
     this.ctx.beginPath();
     for (let i = 0; i < this.analyser.frequencyBinCount; i++) {
@@ -347,8 +361,8 @@ class AudioVisualizer {
   }
 
   renderDNA() {
-    const centerX = window.innerWidth / 2;
-    const centerY = (window.innerHeight - 100) / 2;
+    const centerX = this.canvas.width / 2;
+    const centerY = this.canvas.height / 2;
     const radius = 100;
     const strands = 2;
     
@@ -359,7 +373,7 @@ class AudioVisualizer {
       for (let i = 0; i < this.analyser.frequencyBinCount; i++) {
         const angle = (i * 0.05) + (strand * Math.PI);
         const x = centerX + Math.cos(angle) * radius * (1 + this.dataArray[i] / 512);
-        const y = centerY + (i * 2) % (window.innerHeight - 100);
+        const y = (i * 2) % this.canvas.height;
         
         if (i === 0) {
           this.ctx.moveTo(x, y);
